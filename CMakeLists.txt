@@ -13,6 +13,7 @@ add_library(payload SHARED
 add_executable(injector 
     src/injector/main.cpp
     src/shared/memory.cpp
+    src/injector/remote_call.cpp
 )
 
 target_include_directories(payload PRIVATE src/shared)

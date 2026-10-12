@@ -21,13 +21,9 @@
 #include <vector>
 
 #include "memory.hpp"
+#include "remote_call.hpp"
 
 using Address = std::uintptr_t;
-
-[[noreturn]] void fail(std::string_view message) {
-    std::cerr << message << ": " << std::strerror(errno) << '\n';
-    std::exit(1);
-}
 
 //find dlopen in the target process through the injector's own dlopen
 //todo: find symbol only through the target's memory
@@ -37,8 +33,8 @@ Address find_symbol(pid_t pid, std::string name) {
     Dl_info info{};
     const auto base = memory::find_lib("libc.so.6", pid);
 
-    if (!symbol || !dladdr(symbol, &info) || !base) 
-        fail("could not find symbol: " + name);
+    check(symbol && dladdr(symbol, &info) && base, 
+        "could not find symbol: " + name);
 
     return base + reinterpret_cast<Address>(symbol) - reinterpret_cast<Address>(info.dli_fbase);
 }
@@ -55,92 +51,90 @@ int main(int argc, char** argv) {
     ).string();
 
     const auto remote_dlopen = find_symbol(pid, "dlopen");
+    const auto remote_dlsym = find_symbol(pid, "dlsym");
+
+    check(remote_dlopen != 0, "dlopen not found");
+    check(remote_dlsym != 0, "dlsym not found");
 
     //attach to pid
-    if (ptrace(PTRACE_ATTACH, pid, nullptr, nullptr) == -1)
-        fail("attach");
+    check(ptrace(PTRACE_ATTACH, pid, nullptr, nullptr) != -1, "attach");
 
     //wait until it stopped
     int status{};
-    if (waitpid(pid, &status, 0) != pid || !WIFSTOPPED(status))
-        fail("waitpid");
+    check(waitpid(pid, &status, 0) == pid && WIFSTOPPED(status), "waitpid");
 
     //get registries
-    user_regs_struct saved{}, regs{};
-    if (ptrace(PTRACE_GETREGS, pid, nullptr, &saved) == -1)
-        fail("getregs");
+    user_regs_struct saved{};
+    check(ptrace(PTRACE_GETREGS, pid, nullptr, &saved) != -1, "getregs");
 
-    const auto read = [&](Address addr) {
-        errno = 0;
-        auto value = ptrace(PTRACE_PEEKDATA, pid, reinterpret_cast<void*>(addr), nullptr);
-        if (errno) fail("peekdata");
-        return value;
-    };
-
-    const auto write = [&](Address addr, long value) {
-        if (ptrace(PTRACE_POKEDATA, pid,
-                   reinterpret_cast<void*>(addr),
-                   reinterpret_cast<void*>(static_cast<Address>(value))) == -1)
-            fail("pokedata");
-    };
+    //arbitrary stack data
+    const Address rsp = ((saved.rsp - 2048) & ~Address{15}) - 8;
+    const Address remote_path = rsp + 256;
 
     std::vector<std::pair<Address, long>> original;
 
     //wrapper of write that stores changed memory for restore
     const auto patch = [&](Address addr, long value) {
-        original.emplace_back(addr, read(addr));
-        write(addr, value);
+        original.emplace_back(addr, remote::read_word(pid, addr));
+        remote::write_word(pid, addr, value);
     };
 
-    const Address rsp = ((saved.rsp - 2048) & ~Address{15}) - 8;
-    const Address remote_path = rsp + 256;
+    const auto write_remote = [&](Address addr, const void* buffer, std::size_t size) {
+        for (std::size_t i = 0; i < size; i += sizeof(long)) {
+            auto word = remote::read_word(pid, addr + i);
+
+            std::memcpy(
+                &word,
+                static_cast<const char*>(buffer) + i,
+                std::min(sizeof(long), size - i)
+            );
+
+            patch(addr + i, word);
+        }
+    };
 
     //copy the filename for dlopen to the target process
-    for (std::size_t i = 0; i <= path.size(); i += sizeof(long)) {
-        auto word = read(remote_path + i);
+    write_remote(remote_path, path.c_str(), path.size() + 1);
+
+    //check without loading the library
+    const auto existing = remote::call_remote(
+        pid, saved, remote_dlopen, rsp,
+        {remote_path, RTLD_NOW | RTLD_NOLOAD}
+    );
+
+    Address handle{};
+
+    if (existing) {
+        std::cout << "Library already loaded\n";
+
+        //call main() function in library
+        constexpr char symbol[] = "run";
+        write_remote(remote_path, symbol, sizeof(symbol));
         
-        std::memcpy(
-            &word, 
-            path.c_str() + i, 
-            std::min(sizeof(long), path.size() + 1 - i)
+        const auto remote_run = remote::call_remote(
+            pid, saved, remote_dlsym, rsp, {existing, remote_path}
         );
-        
-        patch(remote_path + i, word);
+
+        check(remote_run != 0, "run not found");
+        remote::call_remote(pid, saved, remote_run, rsp, {});
+
+        handle = existing;
+    } else {
+        handle = remote::call_remote(
+            pid, saved, remote_dlopen, rsp,
+            {remote_path, RTLD_NOW}
+        );
+
+        check(handle != 0, "dlopen failed");
+        std::cout << "Library loaded\n";
     }
-
-    patch(rsp, 0); // intentionally cause SIGSEGV as a breakpoint (bad idea)
-
-    regs = saved;
-
-    regs.rip = remote_dlopen;   // next instruction is dlopen
-    regs.rsp = rsp;             // stack pointer
-    regs.rdi = remote_path;     // first argument = filename
-    regs.rsi = RTLD_NOW;        // second argument = flags
-    regs.orig_rax = -1;
-
-    //apply registers and resumes process
-    if (ptrace(PTRACE_SETREGS, pid, nullptr, &regs) == -1 ||
-        ptrace(PTRACE_CONT, pid, nullptr, nullptr) == -1)
-        fail("resume");
-
-    if (waitpid(pid, &status, 0) != pid || !WIFSTOPPED(status))
-        fail("waitpid");
-
-    //check regs again
-    if (ptrace(PTRACE_GETREGS, pid, nullptr, &regs) == -1)
-        fail("getregs");
-
-    const bool returned = WSTOPSIG(status) == SIGSEGV && regs.rip == 0;
-    const auto handle = regs.rax; // return value
 
     //restore original state
     for (const auto& [address, value] : std::views::reverse(original))
-        write(address, value);
+        remote::write_word(pid, address, value);
 
-    if (ptrace(PTRACE_SETREGS, pid, nullptr, &saved) == -1 || ptrace(PTRACE_DETACH, pid, nullptr, nullptr) == -1)
-        fail("restore");
+    check(ptrace(PTRACE_DETACH, pid, nullptr, nullptr) != -1, "detach");
 
     std::cout << "dlopen handle: " << handle << '\n';
-
-    return returned && handle ? 0 : 1;
+    return handle ? 0 : 1;
 }
