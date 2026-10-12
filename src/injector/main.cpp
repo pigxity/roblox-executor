@@ -51,10 +51,10 @@ int main(int argc, char** argv) {
     ).string();
 
     const auto remote_dlopen = find_symbol(pid, "dlopen");
-    const auto remote_dlsym = find_symbol(pid, "dlsym");
+    const auto remote_dlclose = find_symbol(pid, "dlclose");
 
     check(remote_dlopen != 0, "dlopen not found");
-    check(remote_dlsym != 0, "dlsym not found");
+    check(remote_dlclose != 0, "dlclose not found");
 
     //attach to pid
     check(ptrace(PTRACE_ATTACH, pid, nullptr, nullptr) != -1, "attach");
@@ -102,32 +102,24 @@ int main(int argc, char** argv) {
         {remote_path, RTLD_NOW | RTLD_NOLOAD}
     );
 
-    Address handle{};
-
     if (existing) {
-        std::cout << "Library already loaded\n";
+        std::cout << "Library already loaded, unloading...\n";
 
-        //call main() function in library
-        constexpr char symbol[] = "run";
-        write_remote(remote_path, symbol, sizeof(symbol));
-        
-        const auto remote_run = remote::call_remote(
-            pid, saved, remote_dlsym, rsp, {existing, remote_path}
-        );
-
-        check(remote_run != 0, "run not found");
-        remote::call_remote(pid, saved, remote_run, rsp, {});
-
-        handle = existing;
-    } else {
-        handle = remote::call_remote(
-            pid, saved, remote_dlopen, rsp,
-            {remote_path, RTLD_NOW}
-        );
-
-        check(handle != 0, "dlopen failed");
-        std::cout << "Library loaded\n";
+        //note: this is unsafe if any other code calls dlopen more than two times
+        //we could just use dlsym to find a function in the library, but this allows hot-swapping
+        for (int i = 0; i < 2; i++) {
+            check(remote::call_remote(pid, saved, remote_dlclose, rsp, {existing}) == 0, "dlclose failed");
+        }
     }
+
+    //load shared object
+    const auto handle = remote::call_remote(
+        pid, saved, remote_dlopen, rsp,
+        {remote_path, RTLD_NOW}
+    );
+
+    check(handle != 0, "dlopen failed");
+    std::cout << "Library loaded\n";
 
     //restore original state
     for (const auto& [address, value] : std::views::reverse(original))
