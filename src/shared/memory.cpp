@@ -1,9 +1,9 @@
 #include "memory.hpp"
 
+#include <cstdio>
 #include <fstream>
 #include <string>
-#include <thread>
-#include <chrono>
+#include <sys/types.h>
 #include <cstdint>
 
 namespace memory {
