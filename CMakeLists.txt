@@ -9,18 +9,24 @@ set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
-add_subdirectory(include/luau)
-add_subdirectory(include/dobby)
+set(CMAKE_POSITION_INDEPENDENT_CODE ON)
+add_subdirectory(include/luau EXCLUDE_FROM_ALL)
+set(CMAKE_POSITION_INDEPENDENT_CODE OFF)
+
+add_subdirectory(include/dobby EXCLUDE_FROM_ALL)
+add_subdirectory(include/cpp-httplib EXCLUDE_FROM_ALL)
 
 add_library(payload SHARED
     src/library/main.cpp
     src/shared/memory.cpp
     src/library/roblox/hooks.cpp
-    src/library/execute/execute.cpp
+    src/library/roblox/execution/execution.cpp
 )
 target_link_libraries(payload PRIVATE
     Luau.Compiler
+    Luau.VM
     dobby
+    httplib::httplib
 )
 
 add_executable(injector 
