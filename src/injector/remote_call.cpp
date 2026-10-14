@@ -1,21 +1,18 @@
-#include <initializer_list>
-#include <array>
-#include <csignal>
-#include <sys/ptrace.h>
-#include <sys/user.h>
-#include <sys/wait.h>
+#include "remote_call.hpp"
+#include "memory.hpp"
 
+#include <sys/ptrace.h>
+#include <sys/wait.h>
+#include <dlfcn.h>
+
+#include <algorithm>
+#include <array>
 #include <cerrno>
-#include <cstdint>
-#include <cstdio>
+#include <csignal>
 #include <cstdlib>
 #include <cstring>
 #include <iostream>
-#include <string>
-
-#include "remote_call.hpp"
-
-using Address = std::uintptr_t;
+#include <ranges>
 
 void check(bool ok, const std::string message) {
     if (!ok) {
@@ -25,83 +22,132 @@ void check(bool ok, const std::string message) {
     }
 }
 
-namespace remote {
-    long read_word(pid_t pid, Address addr) {
-        errno = 0;
-        const auto value = ptrace(PTRACE_PEEKDATA, pid, reinterpret_cast<void*>(addr), nullptr);
-        check(errno == 0, "peekdata");
-        return value;
+//find dlopen in the target process through the injector's own dlopen
+//todo: find symbol only through the target's memory
+Address RemoteProcess::find_symbol(const std::string& name) const {
+    auto* symbol = dlsym(RTLD_DEFAULT, name.c_str());
+
+    Dl_info info{};
+    const auto base = memory::find_lib("libc.so.6", pid_);
+
+    check(symbol && dladdr(symbol, &info) && base,
+        "could not find symbol: " + name);
+
+    return base + reinterpret_cast<Address>(symbol) - reinterpret_cast<Address>(info.dli_fbase);
+}
+
+RemoteProcess::RemoteProcess(pid_t pid) : pid_(pid) {
+    //attach to pid
+    check(ptrace(PTRACE_ATTACH, pid_, nullptr, nullptr) != -1, "attach");
+
+    //wait until it stopped
+    int status{};
+    check(waitpid(pid_, &status, 0) == pid_ && WIFSTOPPED(status), "waitpid");
+
+    //get registries
+    check(ptrace(PTRACE_GETREGS, pid_, nullptr, &saved_) != -1, "getregs");
+
+    //arbitrary stack data
+    rsp_ = ((saved_.rsp - 2048) & ~Address{15}) - 8;
+}
+
+RemoteProcess::~RemoteProcess() {
+    //restore original state
+    for (const auto& [address, value] : std::views::reverse(original_))
+        write_word(address, value);
+
+    check(ptrace(PTRACE_DETACH, pid_, nullptr, nullptr) != -1, "detach");
+}
+
+//wrapper of write that stores changed memory for restore
+void RemoteProcess::patch(Address addr, long value) {
+    original_.emplace_back(addr, read_word(addr));
+    write_word(addr, value);
+}
+
+void RemoteProcess::write_remote(Address addr, const void* buffer, std::size_t size) {
+    for (std::size_t i = 0; i < size; i += sizeof(long)) {
+        auto word = read_word(addr + i);
+        std::memcpy(&word, static_cast<const char*>(buffer) + i,
+                    std::min(sizeof(long), size - i));
+        patch(addr + i, word);
     }
+}
 
-    void write_word(pid_t pid, Address addr, long value) {
-        check(ptrace(PTRACE_POKEDATA, pid, reinterpret_cast<void*>(addr),
-                    reinterpret_cast<void*>(static_cast<Address>(value))) != -1, "pokedata");
-    }
+long RemoteProcess::read_word(Address addr) const {
+    errno = 0;
+    const auto value = ptrace(PTRACE_PEEKDATA, pid_, reinterpret_cast<void*>(addr), nullptr);
+    check(errno == 0, "peekdata");
+    return value;
+}
 
-    
-    Address call_remote(pid_t pid, const user_regs_struct& saved, Address function, Address rsp, std::initializer_list<Address> args) {
-        check(args.size() <= 6, "too many arguments");
+void RemoteProcess::write_word(Address addr, long value) {
+    check(ptrace(PTRACE_POKEDATA, pid_, reinterpret_cast<void*>(addr),
+                reinterpret_cast<void*>(static_cast<Address>(value))) != -1, "pokedata");
+}
 
-        // intentionally trigger SIGSEGV (todo: write int3 for the return address for a breakpoint)
-        const auto old_return = read_word(pid, rsp);
-        write_word(pid, rsp, 0);
+Address RemoteProcess::call_remote(Address function, std::initializer_list<Address> args) {
+    check(args.size() <= 6, "too many arguments");
 
-        auto regs = saved;
-        regs.rip = function; // next instruction is target function
-        regs.rsp = rsp;      // stack pointer
-        regs.orig_rax = -1;
+    // intentionally trigger SIGSEGV (todo: write int3 for the return address for a breakpoint)
+    const auto old_return = read_word(rsp_);
+    write_word(rsp_, 0);
 
-        const auto slots = std::array{
-            &user_regs_struct::rdi, &user_regs_struct::rsi,
-            &user_regs_struct::rdx, &user_regs_struct::rcx,
-            &user_regs_struct::r8,  &user_regs_struct::r9
-        };
+    auto regs = saved_;
+    regs.rip = function; // next instruction is target function
+    regs.rsp = rsp_;     // stack pointer
+    regs.orig_rax = -1;
 
-        std::size_t i = 0;
-        for (auto arg : args)
-            regs.*slots[i++] = arg;
+    const auto slots = std::array{
+        &user_regs_struct::rdi, &user_regs_struct::rsi,
+        &user_regs_struct::rdx, &user_regs_struct::rcx,
+        &user_regs_struct::r8,  &user_regs_struct::r9
+    };
 
-        //apply registers and resumes process
-        check(ptrace(PTRACE_SETREGS, pid, nullptr, &regs) != -1, "setregs");
-        check(ptrace(PTRACE_CONT, pid, nullptr, nullptr) != -1, "continue");
+    std::size_t i = 0;
+    for (auto arg : args)
+        regs.*slots[i++] = arg;
 
-        int status{};
-        check(waitpid(pid, &status, 0) == pid && WIFSTOPPED(status), "waitpid");
+    //apply registers and resumes process
+    check(ptrace(PTRACE_SETREGS, pid_, nullptr, &regs) != -1, "setregs");
+    check(ptrace(PTRACE_CONT, pid_, nullptr, nullptr) != -1, "continue");
 
-        //check regs again
-        check(ptrace(PTRACE_GETREGS, pid, nullptr, &regs) != -1, "getregs");
+    int status{};
+    check(waitpid(pid_, &status, 0) == pid_ && WIFSTOPPED(status), "waitpid");
 
-        const bool returned = WSTOPSIG(status) == SIGSEGV && regs.rip == 0;
-        const auto result = regs.rax; // return value
+    //check regs again
+    check(ptrace(PTRACE_GETREGS, pid_, nullptr, &regs) != -1, "getregs");
 
-        //restore original state
-        write_word(pid, rsp, old_return);
-        check(returned, "unexpected stop before SIGSEGV");
-        check(ptrace(PTRACE_SETREGS, pid, nullptr, &saved) != -1, "restore registers");
+    const bool returned = WSTOPSIG(status) == SIGSEGV && regs.rip == 0;
+    const auto result = regs.rax; // return value
 
-        return result;
-    }
+    //restore original state
+    write_word(rsp_, old_return);
+    check(returned, "unexpected stop before SIGSEGV");
+    check(ptrace(PTRACE_SETREGS, pid_, nullptr, &saved_) != -1, "restore registers");
 
-    std::string read_remote_string(pid_t pid, Address address) {
-        if (!address)
-            return "(no error message)";
+    return result;
+}
 
-        std::string result;
+std::string RemoteProcess::read_remote_string(Address address) const {
+    if (!address)
+        return "(no error message)";
 
-        for (std::size_t i = 0; i < 4096; i += sizeof(long)) {
-            const long word = remote::read_word(pid, address + i);
+    std::string result;
 
-            char bytes[sizeof(long)];
-            std::memcpy(bytes, &word, sizeof(bytes));
+    for (std::size_t i = 0; i < 4096; i += sizeof(long)) {
+        const long word = read_word(address + i);
 
-            for (char c : bytes) {
-                if (c == '\0')
-                    return result;
+        char bytes[sizeof(long)];
+        std::memcpy(bytes, &word, sizeof(bytes));
 
-                result += c;
-            }
+        for (char c : bytes) {
+            if (c == '\0')
+                return result;
+
+            result += c;
         }
-
-        return result + " [truncated]";
     }
+
+    return result + " [truncated]";
 }
