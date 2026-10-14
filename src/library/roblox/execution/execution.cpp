@@ -1,47 +1,48 @@
 #include "execution.hpp"
+#include "../offsets.hpp"
 
-#include <lua.h>
-#include <lualib.h>
-#include <luacode.h>
-
+#include <Luau/Compiler.h>
 #include <string>
 #include <cstdlib>
 #include <iostream>
 
-static void error(lua_State* L) {
-    std::cerr << lua_tostring(L, -1) << '\n';
-    lua_pop(L, 1);
-}
+#include "utils.hpp"
 
-static bool check(bool status, lua_State* L) {
-    if (status != LUA_OK) {
-        error(L);
-        return false;
-    }
-    return true;
-}
+using LuauLoad = int (*)(
+    roblox::lua_State* L,
+    const char* chunkname,
+    const char* bytecode,
+    size_t bytecodeSize,
+    int env
+);
+
+using LuaResume = int (*)(
+    roblox::lua_State* L,
+    roblox::lua_State* from,
+    int nargs
+);
 
 namespace execution {
-    bool execute(lua_State* L, std::string script) {
-        std::string source = "print(\"Hello World\")";
+    bool execute(Address base, roblox::lua_State* L, std::string script) {
+        // compile it with open source luau as roblox doesn't compile it.
+        ClientEncoder encoder;
+        std::string bytecode = Luau::compile(script, {}, {}, &encoder);
+        std::string scriptName = "Script_" + randomString(12);
+
+        const auto rbx_luau_load = reinterpret_cast<LuauLoad>(base + roblox::functions::luau_load);
         
-        size_t bytecodeSize = 0;
-
-        char* bytecode = luau_compile(
-            source.data(),
-            source.size(),
-            nullptr,
-            &bytecodeSize
-        );
-       
-        int status = luau_load(L, "testScript1", bytecode, bytecodeSize, 0);
-        free(bytecode);
-
-        if (!check(status, L))
+        if (rbx_luau_load(L, scriptName.c_str(), bytecode.c_str(), bytecode.size(), 0) != 0) {
+            std::cerr << "luau_load failed\n";
             return false;
-        
+        };
+
+        const auto rbx_lua_resume = reinterpret_cast<LuaResume>(base + roblox::functions::luau_resume);
+
+        if (rbx_lua_resume(L, nullptr, 0) != 0) {
+            std::cerr << "luau_resume failed\n";
+            return false;
+        };
+
         return true;
-        
-        return check(lua_pcall(L, 0, 0, 0), L);
     }
 }

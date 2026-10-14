@@ -23,7 +23,7 @@ void start_http() {
         res.status = 202;
     });
 
-    std::cout << "Server listening at http://" << ADDRESS << ":" << PORT << "\n";
+    std::cout << "HTTP server listening at http://" << ADDRESS << ":" << PORT << "\n";
     server.listen(ADDRESS, PORT);
 }
 

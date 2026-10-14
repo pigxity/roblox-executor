@@ -1,6 +1,6 @@
 #include <string>
-#include <lua.h>
+#include "../offsets.hpp"
 
 namespace execution {
-    bool execute(lua_State* lua_State, std::string script);
+    bool execute(Address base, roblox::lua_State* L, std::string script);
 }

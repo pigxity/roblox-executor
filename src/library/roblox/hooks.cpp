@@ -7,9 +7,9 @@
 #include "../messages.hpp"
 #include "./execution/execution.hpp"
 
-using Address = std::uintptr_t;
-
 using StepFunction = int (*)(roblox::WaitingHybridScriptsJob*, void*);
+
+Address base1 = 0;
 
 StepFunction originalStep = nullptr;
 //should run every frame
@@ -20,10 +20,12 @@ static int stepHook(roblox::WaitingHybridScriptsJob* job, void* stats) {
         std::cout << "[WaitingHybridScriptsJob]: " << message.value() << "\n";
 
         //obtain lua_State
-        auto context = *reinterpret_cast<roblox::ScriptContext**>(reinterpret_cast<std::uintptr_t>(job) + 0x1A8);
+        auto context = *reinterpret_cast<roblox::ScriptContext**>(
+            reinterpret_cast<Address>(job) + roblox::offsets::WaitingHybridScriptsJob::ScriptContext
+        );
         auto lua_State = roblox::getLuaState(context);
 
-        execution::execute(lua_State, message.value());
+        execution::execute(base1, lua_State, message.value());
     }
 
     return originalStep(job, stats);
@@ -46,6 +48,7 @@ static void hook(Address address, Fn hook, Fn* original) {
 
 namespace hooks {
     void init(Address base) {
+        base1 = base;
         hook(base + roblox::functions::WaitingHybridScriptsJob_Step, stepHook, &originalStep);
     }
 }
