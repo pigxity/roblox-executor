@@ -1,5 +1,8 @@
 #pragma once
+#include <cstdint>
 
-namespace roblox::hooks {
-    void init();
+using Address = std::uintptr_t;
+
+namespace hooks {
+    void init(Address base);
 }

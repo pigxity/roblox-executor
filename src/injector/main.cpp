@@ -47,10 +47,7 @@ int main(int argc, char** argv) {
     ).string();
 
     const auto remote_dlopen = find_symbol(pid, "dlopen");
-    const auto remote_dlclose = find_symbol(pid, "dlclose");
-
-    check(remote_dlopen != 0, "dlopen not found");
-    check(remote_dlclose != 0, "dlclose not found");
+    const auto remote_dlerror = find_symbol(pid, "dlerror");
 
     //attach to pid
     check(ptrace(PTRACE_ATTACH, pid, nullptr, nullptr) != -1, "attach");
@@ -98,6 +95,16 @@ int main(int argc, char** argv) {
         pid, saved, remote_dlopen, rsp,
         {remote_path, RTLD_NOW}
     );
+
+    if (!handle) {
+        const Address error_ptr = remote::call_remote(
+            pid, saved, remote_dlerror, rsp, {}
+        );
+
+        const auto dlopen_error = remote::read_remote_string(pid, error_ptr);
+
+        std::cerr << "dlopen failed: " << dlopen_error << '\n';
+    }
 
     check(handle != 0, "dlopen failed");
     std::cout << "Library loaded\n";

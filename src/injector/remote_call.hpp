@@ -21,4 +21,6 @@ namespace remote {
         Address rsp,
         std::initializer_list<Address> args
     );
+
+    std::string read_remote_string(pid_t pid, Address address);
 }

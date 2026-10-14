@@ -15,7 +15,8 @@ add_subdirectory(include/dobby)
 add_library(payload SHARED
     src/library/main.cpp
     src/shared/memory.cpp
-    src/library/roblox/hooks.hpp
+    src/library/roblox/hooks.cpp
+    src/library/execute/execute.cpp
 )
 target_link_libraries(payload PRIVATE
     Luau.Compiler

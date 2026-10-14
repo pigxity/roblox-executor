@@ -81,4 +81,27 @@ namespace remote {
 
         return result;
     }
+
+    std::string read_remote_string(pid_t pid, Address address) {
+        if (!address)
+            return "(no error message)";
+
+        std::string result;
+
+        for (std::size_t i = 0; i < 4096; i += sizeof(long)) {
+            const long word = remote::read_word(pid, address + i);
+
+            char bytes[sizeof(long)];
+            std::memcpy(bytes, &word, sizeof(bytes));
+
+            for (char c : bytes) {
+                if (c == '\0')
+                    return result;
+
+                result += c;
+            }
+        }
+
+        return result + " [truncated]";
+    }
 }

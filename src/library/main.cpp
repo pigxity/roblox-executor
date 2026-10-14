@@ -15,7 +15,7 @@ extern "C" void run() {
 
     std::cout << "Found libroblox.so: " << base << '\n';
 
-    roblox::hooks::init();
+    hooks::init(base);
     
     std::cout << "Starting IPC thread";
 }
