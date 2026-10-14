@@ -1,3 +1,3 @@
 ./build.sh
 echo "-----"
-./.cache/injector "$@"
+./build/injector "$(pgrep -f "cordial-run")"

@@ -1,0 +1,6 @@
+[submodule "include/luau"]
+	path = include/luau
+	url = https://github.com/luau-lang/luau.git
+[submodule "include/dobby"]
+	path = include/dobby
+	url = https://github.com/Linifadomra/Dobby.git #fork fixes compilation

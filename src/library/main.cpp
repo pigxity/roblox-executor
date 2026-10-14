@@ -1,6 +1,8 @@
 #include <cstdint>
 #include <iostream>
+
 #include "memory.hpp"
+#include "roblox/hooks.hpp"
 
 extern "C" void run() {
     std::cout << "Checking for libroblox.so\n";
@@ -11,7 +13,11 @@ extern "C" void run() {
         return;
     }
 
-    std::cout << "Found libroblox.so: " << base << "\n";
+    std::cout << "Found libroblox.so: " << base << '\n';
+
+    roblox::hooks::init();
+    
+    std::cout << "Starting IPC thread";
 }
 
 __attribute__((constructor))

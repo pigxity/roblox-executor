@@ -1,3 +1,3 @@
-mkdir .cache
-cmake -S . -B .cache/
-cmake --build .cache/
+mkdir build
+cmake -S . -B build
+cmake --build build -j "$(nproc)"

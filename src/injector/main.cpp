@@ -92,21 +92,6 @@ int main(int argc, char** argv) {
     //copy the filename for dlopen to the target process
     write_remote(remote_path, path.c_str(), path.size() + 1);
 
-    //check without loading the library
-    const auto existing = remote::call_remote(
-        pid, saved, remote_dlopen, rsp,
-        {remote_path, RTLD_NOW | RTLD_NOLOAD}
-    );
-
-    if (existing) {
-        std::cout << "Library already loaded, unloading...\n";
-
-        //note: this is unsafe if any other code calls dlopen more than two times
-        //we could just use dlsym to find a function in the library, but this allows hot-swapping
-        for (int i = 0; i < 2; i++) {
-            check(remote::call_remote(pid, saved, remote_dlclose, rsp, {existing}) == 0, "dlclose failed");
-        }
-    }
 
     //load shared object
     const auto handle = remote::call_remote(
