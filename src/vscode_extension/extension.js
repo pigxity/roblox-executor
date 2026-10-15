@@ -1,0 +1,32 @@
+const vscode = require('vscode');
+
+const DESTINATION = "http://localhost:21523/";
+
+export function activate(context) {
+    const command = vscode.commands.registerCommand('sendCurrentFile.post', async () => {
+        const editor = vscode.window.activeTextEditor;
+        if (!editor) {
+            return;
+        }
+
+        try {
+            const response = await fetch(DESTINATION, {
+                method: 'POST',
+                headers: { 'Content-Type': 'text/plain; charset=utf-8' },
+                body: editor.document.getText(),
+            });
+
+            if (!response.ok) {
+                throw new Error(`HTTP ${response.status}: ${response.statusText}`);
+            }
+
+            vscode.window.showInformationMessage(`File sent to ${DESTINATION}`);
+        } catch (error) {
+            vscode.window.showErrorMessage(error.message);
+        }
+    });
+
+    context.subscriptions.push(command);
+}
+
+export function deactivate() { }

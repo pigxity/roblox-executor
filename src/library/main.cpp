@@ -8,7 +8,7 @@
 #include "messages.hpp"
 
 constexpr std::string ADDRESS = "127.0.0.1";
-constexpr int PORT = 8080;
+constexpr int PORT = 21523;
 
 void start_http() {
     httplib::Server server;
