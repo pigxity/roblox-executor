@@ -1,10 +1,9 @@
 {
   "name": "sendCurrentFile",
-  "displayName": "Roblox Executor Send",
+  "displayName": "Send Current File",
   "description": "Send POST to localhost:21523 containing the editor's source code",
   "version": "0.0.1",
   "publisher": "local",
-  "type": "module",
   "engines": {
     "vscode": "^1.90.0"
   },

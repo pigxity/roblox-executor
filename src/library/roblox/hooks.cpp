@@ -10,7 +10,6 @@
 roblox::RobloxFunctions rbx{};
 
 using StepFunction = int (*)(roblox::WaitingHybridScriptsJob*, void*);
-
 StepFunction originalStep = nullptr;
 //should run every frame
 static int stepHook(roblox::WaitingHybridScriptsJob* job, void* stats) {
@@ -31,8 +30,13 @@ static int stepHook(roblox::WaitingHybridScriptsJob* job, void* stats) {
     return originalStep(job, stats);
 }
 
+std::uint32_t checkBytecodeHook(void* guard, const void* input, void* result) {
+    //disable roblox's bytecode validation. TODO: only disable for custom scripts
+    return 0;
+};
+
 template<typename Fn>
-static void hook(Address address, Fn hook, Fn* original) {
+static void hook(Address address, Fn hook, std::type_identity_t<Fn*> original) {
     std::cout << "Hooking: " << address << "\n";
 
     const int result = DobbyHook(
@@ -50,5 +54,6 @@ namespace hooks {
     void init(Address base) {
         rbx = roblox::RobloxFunctions(base);
         hook(rbx.WaitingHybridScriptsJob_Step, stepHook, &originalStep);
+        hook(rbx.CheckLuauBytecodeSignature, checkBytecodeHook, nullptr);
     }
 }

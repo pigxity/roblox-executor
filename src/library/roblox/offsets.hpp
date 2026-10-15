@@ -18,6 +18,7 @@ namespace roblox {
         using SetProtoCaps = void (*)(void*, const std::uint64_t*);
 
         Address WaitingHybridScriptsJob_Step;
+        Address CheckLuauBytecodeSignature;
 
         LuauLoad luau_load;
         LuaResume lua_resume;
@@ -28,6 +29,7 @@ namespace roblox {
 
         explicit RobloxFunctions(Address base)
           : WaitingHybridScriptsJob_Step(base + 0x027FB408),
+            CheckLuauBytecodeSignature(base + 0x02754BB8),
             luau_load(reinterpret_cast<LuauLoad>(base + 0x027547F2)),
             lua_resume(reinterpret_cast<LuaResume>(base + 0x027590A2)),
             lua_tolstring(reinterpret_cast<LuaToLString>(base + 0x02755B34)),

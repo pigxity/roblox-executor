@@ -2,7 +2,7 @@ const vscode = require('vscode');
 
 const DESTINATION = "http://localhost:21523/";
 
-export function activate(context) {
+function activate(context) {
     const command = vscode.commands.registerCommand('sendCurrentFile.post', async () => {
         const editor = vscode.window.activeTextEditor;
         if (!editor) {
@@ -29,4 +29,9 @@ export function activate(context) {
     context.subscriptions.push(command);
 }
 
-export function deactivate() { }
+function deactivate() {}
+
+module.exports = {
+    activate,
+    deactivate
+};
