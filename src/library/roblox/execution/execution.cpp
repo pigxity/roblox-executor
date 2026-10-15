@@ -9,9 +9,16 @@
 
 #include "utils.hpp"
 
-static void lua_error(roblox::lua_State* L, roblox::RobloxFunctions rbx) {
+static void lua_error(std::string prefix, roblox::lua_State* L, roblox::RobloxFunctions rbx) {
     auto error = rbx.lua_tolstring(L, -1, nullptr);
-    std::cerr << "[Script]: " << error << "\n";
+    
+    const auto text = "[" + prefix + "]: " + error;
+    std::cerr << text << "\n";
+
+    //roblox accepts empty objects for the last two and always uses 4 for the third
+    alignas(8) std::array<std::uint64_t, 2> sharedContext{};
+    alignas(8) std::array<std::uint64_t, 3> metadataString{};
+    rbx.emitMessage(3, text.c_str(), 4, sharedContext.data(), metadataString.data());
 }
 
 static auto readPointer (std::uintptr_t address) {
@@ -42,7 +49,7 @@ namespace execution {
 
         //load script bytecode into the stack
         if (rbx.luau_load(L, scriptName.c_str(), bytecode.c_str(), bytecode.size(), 0) != 0) {
-            lua_error(L, rbx);
+            lua_error("luau_load", L, rbx);
             return false;
         };
 
@@ -55,7 +62,7 @@ namespace execution {
 
         //resume runs the script
         if (rbx.lua_resume(L, nullptr, 0) != 0) {
-            lua_error(L, rbx);
+            lua_error("lua_resume", L, rbx);
             return false;
         };
 

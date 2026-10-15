@@ -16,14 +16,13 @@ static int stepHook(roblox::WaitingHybridScriptsJob* job, void* stats) {
     //read one entry from the messages queue, then execute it
     const auto message = messages::getMessage();
     if (message.has_value()) {
-        std::cout << "[WaitingHybridScriptsJob]: " << message.value() << "\n";
-
         //obtain lua_State
         auto context = *reinterpret_cast<roblox::ScriptContext**>(
             reinterpret_cast<Address>(job) + roblox::offsets::WaitingHybridScriptsJob::ScriptContext
         );
         auto lua_State = roblox::getLuaState(context);
 
+        std::cout << "[WaitingHybridScriptsJob]: executing script\n";
         execution::execute(rbx, lua_State, message.value());
     }
 

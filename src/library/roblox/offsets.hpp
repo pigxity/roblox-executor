@@ -16,6 +16,7 @@ namespace roblox {
         using LuaNewThread = roblox::lua_State* (*)(roblox::lua_State*);
         using ConfigureThread = void (*)(roblox::lua_State*, const void*, const void*, const void*);
         using SetProtoCaps = void (*)(void*, const std::uint64_t*);
+        using EmitMessage = void (*)(std::uint32_t, const char*, int, void*, void*);
 
         Address WaitingHybridScriptsJob_Step;
         Address CheckLuauBytecodeSignature;
@@ -26,6 +27,7 @@ namespace roblox {
         LuaNewThread lua_newthread;
         ConfigureThread configureThread;
         SetProtoCaps setProtoCaps;
+        EmitMessage emitMessage;
 
         explicit RobloxFunctions(Address base)
           : WaitingHybridScriptsJob_Step(base + 0x027FB408),
@@ -35,7 +37,8 @@ namespace roblox {
             lua_tolstring(reinterpret_cast<LuaToLString>(base + 0x02755B34)),
             lua_newthread(reinterpret_cast<LuaNewThread>(base + 0x02752147)),
             configureThread(reinterpret_cast<ConfigureThread>(base + 0x027527FC)),
-            setProtoCaps(reinterpret_cast<SetProtoCaps>(base + 0x043BC069)) {}
+            setProtoCaps(reinterpret_cast<SetProtoCaps>(base + 0x043BC069)),
+            emitMessage(reinterpret_cast<EmitMessage>(base + 0x068A2086)) {}
 
         RobloxFunctions() = default;
     };
