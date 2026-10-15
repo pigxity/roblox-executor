@@ -2,5 +2,5 @@
 #include "../offsets.hpp"
 
 namespace execution {
-    bool execute(Address base, roblox::lua_State* L, std::string script);
+    bool execute(roblox::RobloxFunctions base, roblox::lua_State* L, std::string script);
 }

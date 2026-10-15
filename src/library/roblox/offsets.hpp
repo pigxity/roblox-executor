@@ -9,11 +9,34 @@ namespace roblox {
     struct ScriptContext;
     struct lua_State;
 
-    namespace functions {
-        constexpr Address WaitingHybridScriptsJob_Step = 0x027FB408;
-        constexpr Address luau_load = 0x027547F2;
-        constexpr Address luau_resume = 0x027590A2;
-    }
+    struct RobloxFunctions {
+        using LuauLoad = int (*)(roblox::lua_State*, const char*, const char*, size_t, int);
+        using LuaResume = int (*)(roblox::lua_State*, roblox::lua_State*, int);
+        using LuaToLString = const char* (*)(roblox::lua_State*, int, size_t*);
+        using LuaNewThread = roblox::lua_State* (*)(roblox::lua_State*);
+        using ConfigureThread = void (*)(roblox::lua_State*, const void*, const void*, const void*);
+        using SetProtoCaps = void (*)(void*, const std::uint64_t*);
+
+        Address WaitingHybridScriptsJob_Step;
+
+        LuauLoad luau_load;
+        LuaResume lua_resume;
+        LuaToLString lua_tolstring;
+        LuaNewThread lua_newthread;
+        ConfigureThread configureThread;
+        SetProtoCaps setProtoCaps;
+
+        explicit RobloxFunctions(Address base)
+          : WaitingHybridScriptsJob_Step(base + 0x027FB408),
+            luau_load(reinterpret_cast<LuauLoad>(base + 0x027547F2)),
+            lua_resume(reinterpret_cast<LuaResume>(base + 0x027590A2)),
+            lua_tolstring(reinterpret_cast<LuaToLString>(base + 0x02755B34)),
+            lua_newthread(reinterpret_cast<LuaNewThread>(base + 0x02752147)),
+            configureThread(reinterpret_cast<ConfigureThread>(base + 0x027527FC)),
+            setProtoCaps(reinterpret_cast<SetProtoCaps>(base + 0x043BC069)) {}
+
+        RobloxFunctions() = default;
+    };
 
     namespace offsets {
         namespace WaitingHybridScriptsJob {
