@@ -9,46 +9,19 @@
 
 #include "utils.hpp"
 
-using LuauLoad = int (*)(
-    roblox::lua_State* L,
-    const char* chunkname,
-    const char* bytecode,
-    size_t bytecodeSize,
-    int env
-);
-
-using LuaResume = int (*)(
-    roblox::lua_State* L,
-    roblox::lua_State* from,
-    int nargs
-);
-
-using LuaToLString  = const char* (*)(
-    roblox::lua_State*, 
-    int, 
-    size_t*
-);
-
-using LuaNewThread = roblox::lua_State* (*)(
-    roblox::lua_State* parent
-);
-
-using ConfigureThread = void (*)(
-    roblox::lua_State*, const void*, const void*, const void*
-);
-
-static void lua_error(roblox::lua_State* L, LuaToLString lua_tolstring) {
-    auto error = lua_tolstring(L, -1, nullptr);
+static void lua_error(roblox::lua_State* L, roblox::RobloxFunctions rbx) {
+    auto error = rbx.lua_tolstring(L, -1, nullptr);
     std::cerr << "[Script]: " << error << "\n";
 }
-
-static const std::uint64_t gameCapabilities = 0x003FFFFFFFFFFF00ULL;
 
 static auto readPointer (std::uintptr_t address) {
     std::uintptr_t value;
     std::memcpy(&value, reinterpret_cast<const void*>(address), sizeof(value));
     return value;
 };
+
+//same as game script
+static const std::uint64_t gameCapabilities = 0x003FFFFFFFFFFF00ULL;
 
 namespace execution {
     bool execute(roblox::RobloxFunctions rbx, roblox::lua_State* L_parent, std::string script) {
@@ -67,20 +40,22 @@ namespace execution {
 
         rbx.configureThread(L, identity, scriptReference, capabilityOverride);
 
+        //load script bytecode into the stack
         if (rbx.luau_load(L, scriptName.c_str(), bytecode.c_str(), bytecode.size(), 0) != 0) {
-            lua_error(L, rbx.lua_tolstring);
+            lua_error(L, rbx);
             return false;
         };
 
         //more permissions
-        auto top     = readPointer(reinterpret_cast<std::uintptr_t>(L) + 0x70);
+        auto top     = readPointer(reinterpret_cast<std::uintptr_t>(L) + 0x70); //top of lua stack
         auto closure = readPointer(top - 0x10);
-        auto proto   = readPointer(closure + 0x18);
+        auto proto   = readPointer(closure + 0x18); //proto is compiled function created by luau_load
 
         rbx.setProtoCaps(reinterpret_cast<void*>(proto), &gameCapabilities);
 
+        //resume runs the script
         if (rbx.lua_resume(L, nullptr, 0) != 0) {
-            lua_error(L, rbx.lua_tolstring);
+            lua_error(L, rbx);
             return false;
         };
 
