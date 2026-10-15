@@ -24,7 +24,6 @@ add_library(payload SHARED
 )
 target_link_libraries(payload PRIVATE
     Luau.Compiler
-    Luau.VM
     dobby
     httplib::httplib
 )
