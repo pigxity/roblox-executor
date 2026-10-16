@@ -61,9 +61,18 @@ namespace execution {
         rbx.setProtoCaps(reinterpret_cast<void*>(proto), &gameCapabilities);
 
         //resume runs the script
-        if (rbx.lua_resume(L, nullptr, 0) != 0) {
-            lua_error("lua_resume", L, rbx);
-            return false;
+        const auto status = rbx.lua_resume(L, nullptr, 0);
+
+        switch (status) {
+            case 0: // LUA_OK
+                break;
+            case 1: // LUA_YIELD
+                break;
+            case 6: // LUA_BREAK.
+                break;
+            default:
+                lua_error("lua_resume", L, rbx); // Keep formatter null-safe.
+                return false;
         };
 
         return true;
