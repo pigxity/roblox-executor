@@ -19,7 +19,7 @@ add_subdirectory(include/cpp-httplib EXCLUDE_FROM_ALL)
 add_library(payload SHARED
     src/library/main.cpp
     src/shared/memory.cpp
-    src/library/roblox/hooks.cpp
+    src/library/roblox/hooks/hooks.cpp
     src/library/roblox/execution/execution.cpp
 )
 target_link_libraries(payload PRIVATE

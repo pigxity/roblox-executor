@@ -1,6 +1,6 @@
 const vscode = require('vscode');
 
-const DESTINATION = "http://localhost:21523/";
+const DESTINATION = "http://localhost:21523/run-file";
 
 function activate(context) {
     const command = vscode.commands.registerCommand('sendCurrentFile.post', async () => {
@@ -13,7 +13,7 @@ function activate(context) {
             const response = await fetch(DESTINATION, {
                 method: 'POST',
                 headers: { 'Content-Type': 'text/plain; charset=utf-8' },
-                body: editor.document.getText(),
+                body: editor.document.uri.fsPath,
             });
 
             if (!response.ok) {

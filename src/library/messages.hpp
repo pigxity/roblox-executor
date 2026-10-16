@@ -23,4 +23,11 @@ namespace messages {
 
         return msg;
     }
+    
+    inline void sendMessage(std::string text) {
+        {
+            std::lock_guard<std::mutex> lock(messages::messagesMutex);
+            messages::messages.push(text);
+        }
+    }
 }

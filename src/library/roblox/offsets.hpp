@@ -54,6 +54,10 @@ namespace roblox {
     namespace offsets {
         namespace WaitingHybridScriptsJob {
             constexpr Offset ScriptContext = 0x1A8;
+            constexpr Offset DataModel = 0x188;
+        }
+        namespace DataModel {
+            constexpr Offset PlaceId = 0x368;
         }
         namespace ScriptContext {
             constexpr Offset lua_State = 0x470;

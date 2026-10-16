@@ -2,9 +2,10 @@
 #include <iostream>
 #include <thread>
 #include <httplib.h>
+#include <fstream>
 
 #include "memory.hpp"
-#include "roblox/hooks.hpp"
+#include "roblox/hooks/hooks.hpp"
 #include "messages.hpp"
 
 constexpr std::string ADDRESS = "127.0.0.1";
@@ -13,14 +14,23 @@ constexpr int PORT = 21523;
 void start_http() {
     httplib::Server server;
 
-    server.Post("/", [](const auto& req, auto& res) {
-        {
-            std::lock_guard<std::mutex> lock(messages::messagesMutex);
-            //std::cout << "Received: " << req.body << std::endl;
-            messages::messages.push(req.body);
+    server.Post("/run-text", [](const auto& req, auto& res) {
+        messages::sendMessage(req.body);
+        res.status = 202;
+    });
+
+    server.Post("/run-file", [](const auto& req, auto& res) {
+        std::ifstream file(req.body);
+        if (!file) {
+            res.body = "Filepath not found";
+            res.status = 400;
+            return;
         }
 
-        res.status = 202;
+        std::stringstream buffer;
+        buffer << file.rdbuf();
+
+        messages::sendMessage(buffer.str());
     });
 
     std::cout << "HTTP server listening at http://" << ADDRESS << ":" << PORT << "\n";

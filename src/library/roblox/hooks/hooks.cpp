@@ -2,34 +2,32 @@
 #include <iostream>
 #include <dobby.h>
 
+#include "../offsets.hpp"
+#include "../utils.hpp"
+#include "../../messages.hpp"
+#include "../execution/execution.hpp"
+
 #include "hooks.hpp"
-#include "offsets.hpp"
-#include "utils.hpp"
-#include "../messages.hpp"
-#include "./execution/execution.hpp"
+#include "stepHookUtils.hpp"
 
 roblox::RobloxFunctions rbx{};
 
 using StepFunction = int (*)(roblox::WaitingHybridScriptsJob*, void*);
 StepFunction originalStep = nullptr;
+
 //should run every frame
 static int stepHook(roblox::WaitingHybridScriptsJob* job, void* stats) {
-    //read one entry from the messages queue, then execute it
-    const auto message = messages::getMessage();
+    if (!messages::messages.empty()) {
+        const auto placeId = hooks::getPlaceId(job);
 
-    if (message.has_value()) {
-        //obtain lua_State
-        auto context = *reinterpret_cast<roblox::ScriptContext**>(
-            reinterpret_cast<Address>(job) + roblox::offsets::WaitingHybridScriptsJob::ScriptContext
-        );
+        // roblox luau ui has placeId as 0.
+        // Sometimes when rejoining a game the luau UI thread is still active. Not sure why, so we just retry on the next call.
+        if (placeId > 0) {
+            const auto message = messages::getMessage().value();
 
-        auto lua_State = roblox::getLuaState(context);
-        if (!lua_State) {
-            std::cerr << "lua_State not found at " << lua_State << "\n";
+            std::cout << "[WaitingHybridScriptsJob]: executing script, placeId=" << placeId << "\n";
+            hooks::executeFromJob(rbx, job, message);
         }
-
-        std::cout << "[WaitingHybridScriptsJob]: executing script\n";
-        execution::execute(rbx, lua_State, message.value());
     }
 
     return originalStep(job, stats);
