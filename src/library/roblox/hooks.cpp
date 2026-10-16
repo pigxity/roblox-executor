@@ -4,6 +4,7 @@
 
 #include "hooks.hpp"
 #include "offsets.hpp"
+#include "utils.hpp"
 #include "../messages.hpp"
 #include "./execution/execution.hpp"
 
@@ -15,12 +16,17 @@ StepFunction originalStep = nullptr;
 static int stepHook(roblox::WaitingHybridScriptsJob* job, void* stats) {
     //read one entry from the messages queue, then execute it
     const auto message = messages::getMessage();
+
     if (message.has_value()) {
         //obtain lua_State
         auto context = *reinterpret_cast<roblox::ScriptContext**>(
             reinterpret_cast<Address>(job) + roblox::offsets::WaitingHybridScriptsJob::ScriptContext
         );
+
         auto lua_State = roblox::getLuaState(context);
+        if (!lua_State) {
+            std::cerr << "lua_State not found at " << lua_State << "\n";
+        }
 
         std::cout << "[WaitingHybridScriptsJob]: executing script\n";
         execution::execute(rbx, lua_State, message.value());

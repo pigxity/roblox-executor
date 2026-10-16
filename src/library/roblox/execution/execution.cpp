@@ -1,5 +1,6 @@
 #include "execution.hpp"
 #include "../offsets.hpp"
+#include "../utils.hpp"
 
 #include <Luau/Compiler.h>
 #include <string>
@@ -15,17 +16,8 @@ static void lua_error(std::string prefix, roblox::lua_State* L, roblox::RobloxFu
     const auto text = "[" + prefix + "]: " + error;
     std::cerr << text << "\n";
 
-    //roblox accepts empty objects for the last two and always uses 4 for the third
-    alignas(8) std::array<std::uint64_t, 2> sharedContext{};
-    alignas(8) std::array<std::uint64_t, 3> metadataString{};
-    rbx.emitMessage(3, text.c_str(), 4, sharedContext.data(), metadataString.data());
+    rbx.printError(text);
 }
-
-static auto readPointer (std::uintptr_t address) {
-    std::uintptr_t value;
-    std::memcpy(&value, reinterpret_cast<const void*>(address), sizeof(value));
-    return value;
-};
 
 //same as game script
 static const std::uint64_t gameCapabilities = 0x003FFFFFFFFFFF00ULL;

@@ -1,5 +1,6 @@
 #pragma once
 #include <cstdint>
+#include <array>
 
 using Address = std::uintptr_t;
 using Offset = std::uintptr_t;
@@ -41,6 +42,13 @@ namespace roblox {
             emitMessage(reinterpret_cast<EmitMessage>(base + 0x068A2086)) {}
 
         RobloxFunctions() = default;
+
+        void printError(std::string text) {
+            //roblox accepts empty objects for the last two and always uses 4 for the third
+            alignas(8) std::array<std::uint64_t, 2> sharedContext{};
+            alignas(8) std::array<std::uint64_t, 3> metadataString{};
+            emitMessage(3, text.c_str(), 4, sharedContext.data(), metadataString.data());
+        }
     };
 
     namespace offsets {
@@ -50,16 +58,5 @@ namespace roblox {
         namespace ScriptContext {
             constexpr Offset lua_State = 0x470;
         }
-    }
-
-    inline lua_State* getLuaState(ScriptContext* context) {
-        auto address = reinterpret_cast<std::uintptr_t>(context) + offsets::ScriptContext::lua_State;
-        auto words = reinterpret_cast<const std::uint32_t*>(address);
-        auto key = static_cast<std::uint32_t>(address);
-
-        auto low  = std::uint32_t(words[0] - key);
-        auto high = std::uint32_t(words[1] - key);
-
-        return reinterpret_cast<lua_State*>((std::uint64_t(high) << 32) | low);
     }
 }
