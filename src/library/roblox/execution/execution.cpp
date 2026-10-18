@@ -19,8 +19,8 @@ static void lua_error(std::string prefix, roblox::lua_State* L, roblox::RobloxFu
     rbx.printError(text);
 }
 
-//same as game script
-static const std::uint64_t gameCapabilities = 0x003FFFFFFFFFFF00ULL;
+//identity 7
+static constexpr std::uint64_t capabilities = 0x203FFFFFFFFFFF3F;
 
 namespace execution {
     bool execute(roblox::RobloxFunctions rbx, roblox::lua_State* L_parent, std::string script) {
@@ -32,10 +32,10 @@ namespace execution {
         //child thread avoids errors stopping main thread
         const auto L = rbx.lua_newthread(L_parent);
 
-        //set permissions to be the same as game scripts
-        std::uint64_t identity[4]{2, 0, 0, 0}; // identity 2
+        //set permissions to identity 7 scripts
+        std::uint64_t identity[4]{7, 0, 0, 0}; // identity 7
         std::uint64_t scriptReference[2]{};    // no associated Script
-        std::uint64_t capabilityOverride[4]{}; // override disabled
+        std::uint64_t capabilityOverride[4]{capabilities, 0, 0, 1};
 
         rbx.configureThread(L, identity, scriptReference, capabilityOverride);
 
@@ -45,27 +45,26 @@ namespace execution {
             return false;
         };
 
-        //more permissions
+        //set proto caps
         auto top     = readPointer(reinterpret_cast<std::uintptr_t>(L) + 0x70); //top of lua stack
         auto closure = readPointer(top - 0x10);
         auto proto   = readPointer(closure + 0x18); //proto is compiled function created by luau_load
 
-        rbx.setProtoCaps(reinterpret_cast<void*>(proto), &gameCapabilities);
+        rbx.setProtoCaps(reinterpret_cast<void*>(proto), &capabilities);
 
-        //resume runs the script
-        const auto status = rbx.lua_resume(L, nullptr, 0);
+        //task.spawn creates the security scope required for id 7
+        const int status = rbx.rawRunProtected(L,
+            +[](roblox::lua_State* state, void* userdata) {
+                (*static_cast<roblox::RobloxFunctions::TaskSpawn*>(userdata))(state);
+            },
+            &rbx.taskSpawn
+        );
 
-        switch (status) {
-            case 0: // LUA_OK
-                break;
-            case 1: // LUA_YIELD
-                break;
-            case 6: // LUA_BREAK.
-                break;
-            default:
-                lua_error("lua_resume", L, rbx); // Keep formatter null-safe.
-                return false;
-        };
+        //rawRunProtected returns errors to lua stack
+        if (status != 0) {
+            lua_error("task.spawn", L, rbx);
+            return false;
+        }
 
         return true;
     }
